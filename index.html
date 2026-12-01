@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Happy Birthday</title>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000000;
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 100vh;
+            display: block;
+        }
+
+        #ui-layer {
+            position: absolute;
+            bottom: 30px;
+            width: 100%;
+            text-align: center;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .badge {
+            display: inline-block;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid #FFD700;
+            color: #FFD700;
+            padding: 10px 25px;
+            border-radius: 50px;
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+            text-shadow: 0 0 10px #FFD700;
+        }
+
+        .guide {
+            color: #ccc;
+            font-size: 13px;
+            margin-bottom: 20px;
+            text-shadow: 0 2px 4px black;
+        }
+
+        button {
+            pointer-events: auto;
+            cursor: pointer;
+            background: linear-gradient(to bottom, #D32F2F, #8B0000);
+            color: #FFF;
+            border: 2px solid #FFD700;
+            padding: 15px 50px;
+            border-radius: 30px;
+            font-weight: 800;
+            font-size: 16px;
+            box-shadow: 0 0 30px rgba(255, 0, 0, 0.6);
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.05);
+            }
+
+            100% {
+                transform: scale(1);
+            }
+        }
+
+        #camera-preview {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: 120px;
+            height: 90px;
+            border: 2px solid rgba(255, 0, 0, 0.5);
+            transform: scaleX(-1);
+            opacity: 0.6;
+            border-radius: 8px;
+        }
+
+        #error-log {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            color: red;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 999;
+            padding: 10px;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="error-log"></div>
+    <div id="ui-layer">
+        <div id="status" class="badge">🎂 HAPPY BIRTHDAY 🎂</div>
+        <div class="guide">
+            🖐 <b>Xòe + vuốt ngang:</b> Duyệt ảnh &nbsp;|&nbsp; 👌 <b>Pinch:</b> Xem ảnh &nbsp;|&nbsp; ✌️ <b>Dấu V:</b> Mở quà &nbsp;|&nbsp; 🫶 <b>Hai tay tạo tim:</b> Happy Birthday &nbsp;|&nbsp; ✊ <b>Nắm:</b> Hiện bánh
+        </div>
+        <button id="btnStart" onclick="startSystem()">BẮT ĐẦU</button>
+    </div>
+
+    <div id="canvas-container"></div>
+    <video class="input_video" style="display:none"></video>
+    <canvas id="camera-preview" width="160" height="120"></canvas>
+
+    <script>
+        // ==========================================
+        // 1. Vandiep
+        // ==========================================
+        const MUSIC_URL = "./nhacsinhnhat.mp3"; 
+        let bgMusic = new Audio(MUSIC_URL);
+        bgMusic.loop = true; bgMusic.volume = 1.0;
+
+        const loader = new THREE.TextureLoader();
+        const photoFiles = ['./image1.jpg', './image2.jpg', './image3.jpg', './image4.jpg', './image5.jpg'];
+        const photoTextures = [];
+        let photoMeshes = [];
+        photoFiles.forEach((f, i) => {
+            photoTextures[i] = loader.load(f, texture => {
+                if (photoMeshes[i]) fitPhotoToImage(photoMeshes[i], texture.image);
+            });
+        });
+
+        // --- Vandiep ---
+        function createCustomTexture(type) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            const cx = 64, cy = 64;
+
+            if (type === 'gold_glow') {
+                // Vandiep
+                const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, 40);
+                grd.addColorStop(0, '#FFFFFF');
+                grd.addColorStop(0.2, '#FFFFE0');
+                grd.addColorStop(0.5, '#FFD700');
+                grd.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = grd; ctx.fillRect(0, 0, 128, 128);
+
+            } else if (type === 'red_light') {
+                // Vandiep
+                const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, 50);
+                grd.addColorStop(0, '#FFAAAA');
+                grd.addColorStop(0.3, '#FF0000');
+                grd.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = grd; ctx.fillRect(0, 0, 128, 128);
+
+            } else if (type === 'gift_red') {
+                // Vandiep
+                ctx.fillStyle = '#D32F2F'; // Vandiep
+                ctx.fillRect(20, 20, 88, 88);
+                ctx.fillStyle = '#FFD700'; // Vandiep
+                ctx.fillRect(54, 20, 20, 88); // Vandiep
+                ctx.fillRect(20, 54, 88, 20); // Vandiep
+                // Vandiep
+                ctx.strokeStyle = "rgba(0,0,0,0.3)"; ctx.lineWidth = 2; ctx.strokeRect(20, 20, 88, 88);
+            }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        const textures = {
+            gold: createCustomTexture('gold_glow'),
+            red: createCustomTexture('red_light'),
+            gift: createCustomTexture('gift_red')
+        };
+
+        // ==========================================
+        // 2. Vandiep
+        // ==========================================
+        const CONFIG = {
+            goldCount: 2000,    // Hạt vàng
+            redCount: 300,      // Số lượng đèn đỏ
+            giftCount: 150,     // Số lượng hộp quà
+            explodeRadius: 65,
+            photoOrbitRadius: 25,
+            cakeHeight: 58,
+            cakeLowerTierHeight: 34,
+            cakeBaseRadius: 28,
+            cakeUpperRadius: 18
+        };
+
+        let scene, camera, renderer;
+        let groupGold, groupRed, groupGift; // Vandiep
+        let cakeExtraGroups = [];
+        let titleMesh, cakeGroup, cakeStandGroup, loveMesh;
+        let giftGroup, giftLidPivot, birthdayMessageMesh;
+        let giftFlash;
+        const confettiPieces = [];
+        const birthdayBalloons = [];
+        const fireworkBursts = [];
+        let previousState = 'CAKE';
+        let nextFireworkVolley = 0;
+
+        let state = 'CAKE';
+        let selectedIndex = 0;
+        let handX = 0.5;
+        const PHOTO_SWIPE_MIN_X = 0.25;
+        const PHOTO_SWIPE_MAX_X = 0.75;
+
+        // ==========================================
+        // 3. Vandiep
+        // ==========================================
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000000, 0.002);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 100;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            // Vandiep
+            groupGold = createParticleSystem('gold', CONFIG.goldCount, 2.0);
+            groupRed = createParticleSystem('red', CONFIG.redCount, 3.5); // Vandiep
+            groupGift = createParticleSystem('gift', CONFIG.giftCount, 3.0); // Vandiep
+
+            cakeExtraGroups = [
+                createParticleSystem('gold', CONFIG.goldCount, 2.0),
+                createParticleSystem('red', CONFIG.redCount, 3.5),
+                createParticleSystem('gift', CONFIG.giftCount, 3.0)
+            ];
+            cakeExtraGroups.forEach(group => { group.visible = false; });
+
+            createPhotos();
+            createDecorations();
+            animate();
+        }
+
+        function createParticleSystem(type, count, size) {
+            const pPositions = [];
+            const pExplodeTargets = [];
+            const pCakeTargets = [];
+            const pHeartTargets = [];
+
+            for (let i = 0; i < count; i++) {
+                // --- Vandiep ---
+                const cakeLevel = Math.random() * CONFIG.cakeHeight;
+                const isLowerTier = cakeLevel < CONFIG.cakeLowerTierHeight;
+                const lowerTierTop = -CONFIG.cakeHeight / 2 + CONFIG.cakeLowerTierHeight;
+                const tierBottom = isLowerTier ? -CONFIG.cakeHeight / 2 : lowerTierTop;
+                const tierTop = isLowerTier ? lowerTierTop : CONFIG.cakeHeight / 2;
+                const tierRadius = isLowerTier ? CONFIG.cakeBaseRadius : CONFIG.cakeUpperRadius;
+                const onIcingEdge = i % 8 === 0;
+                const y = onIcingEdge ? tierTop - 0.8 : tierBottom + Math.random() * (tierTop - tierBottom);
+
+                // Gold particles fill the cake body; lights and gifts decorate its surface.
+                const radiusRatio = onIcingEdge && type !== 'red'
+                    ? 0.98 + Math.random() * 0.04
+                    : type === 'gold'
+                        ? Math.sqrt(Math.random())
+                        : type === 'red'
+                            ? 0.88 + Math.random() * 0.06
+                            : 0.94 + Math.random() * 0.1;
+                const r = tierRadius * radiusRatio;
+                const theta = Math.random() * Math.PI * 2;
+
+                const tx = r * Math.cos(theta);
+                const tz = r * Math.sin(theta);
+                pCakeTargets.push(tx, y, tz);
+
+                // --- Vandiep ---
+                const u = Math.random();
+                const v = Math.random();
+                const phi = Math.acos(2 * v - 1);
+                const lam = 2 * Math.PI * u;
+
+                // Vandiep
+                const radMult = type === 'gift' ? 1.2 : type === 'red' ? 0.68 : 1.0;
+                const rad = CONFIG.explodeRadius * Math.cbrt(Math.random()) * radMult;
+
+                const ex = rad * Math.sin(phi) * Math.cos(lam);
+                const ey = rad * Math.sin(phi) * Math.sin(lam);
+                const ez = rad * Math.cos(phi);
+                pExplodeTargets.push(ex, ey, ez);
+
+                const tHeart = Math.random() * Math.PI * 2;
+                let hx = 16 * Math.pow(Math.sin(tHeart), 3);
+                let hy = 13 * Math.cos(tHeart) - 5 * Math.cos(2 * tHeart)
+                    - 2 * Math.cos(3 * tHeart) - Math.cos(4 * tHeart);
+                const fill = Math.pow(Math.random(), 0.3);
+                hx = hx * fill + (Math.random() - 0.5);
+                hy = hy * fill + (Math.random() - 0.5);
+                const hz = (Math.random() - 0.5) * 8 * fill + (Math.random() - 0.5);
+                pHeartTargets.push(hx * 2.2, hy * 2.2 + 5, hz);
+
+                // Vandiep
+                pPositions.push(tx, y, tz);
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(pPositions, 3));
+            geo.userData = { cake: pCakeTargets, explode: pExplodeTargets, heart: pHeartTargets };
+
+            const mat = new THREE.PointsMaterial({
+                size: size,
+                map: textures[type],
+                transparent: true, opacity: 1.0,
+                // Vandiep
+                blending: (type === 'gift') ? THREE.NormalBlending : THREE.AdditiveBlending,
+                depthWrite: false,
+                sizeAttenuation: true
+            });
+
+            const points = new THREE.Points(geo, mat);
+            scene.add(points);
+            return points;
+        }
+
+        function createPhotos() {
+            const borderMat = new THREE.MeshBasicMaterial({ color: 0xFFD700 });
+
+            for (let i = 0; i < 5; i++) {
+                const mat = new THREE.MeshBasicMaterial({
+                    map: photoTextures[i], side: THREE.DoubleSide
+                });
+                const mesh = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), mat);
+                const border = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), borderMat);
+                border.name = 'photo-border';
+                border.position.z = -0.1;
+                mesh.add(border);
+
+                mesh.visible = false;
+                mesh.scale.set(0, 0, 0);
+                scene.add(mesh);
+                photoMeshes.push(mesh);
+
+                const image = photoTextures[i]?.image;
+                if (image?.width && image?.height) fitPhotoToImage(mesh, image);
+            }
+        }
+
+        function fitPhotoToImage(mesh, image) {
+            const imageWidth = image.naturalWidth || image.width;
+            const imageHeight = image.naturalHeight || image.height;
+            if (!imageWidth || !imageHeight) return;
+
+            const aspectRatio = imageWidth / imageHeight;
+            const maxPhotoSize = 8;
+            const photoWidth = aspectRatio >= 1 ? maxPhotoSize : maxPhotoSize * aspectRatio;
+            const photoHeight = aspectRatio >= 1 ? maxPhotoSize / aspectRatio : maxPhotoSize;
+
+            mesh.geometry.dispose();
+            mesh.geometry = new THREE.PlaneGeometry(photoWidth, photoHeight);
+
+            const border = mesh.getObjectByName('photo-border');
+            if (border) {
+                border.geometry.dispose();
+                border.geometry = new THREE.PlaneGeometry(photoWidth + 1, photoHeight + 1);
+            }
+        }
+
+        function createDecorations() {
+            // Vandiep
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            ctx.font = 'bold italic 90px "Times New Roman"';
+            ctx.fillStyle = '#FFD700'; ctx.textAlign = 'center';
+            ctx.shadowColor = "#FF0000"; ctx.shadowBlur = 40;
+            ctx.fillText("HAPPY BIRTHDAY", 512, 130);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending });
+            titleMesh = new THREE.Mesh(new THREE.PlaneGeometry(70, 15), mat);
+            titleMesh.position.set(0, 51, 0);
+            scene.add(titleMesh);
+
+            cakeGroup = new THREE.Group();
+            const upperTopY = CONFIG.cakeHeight / 2;
+
+            const flameCanvas = document.createElement('canvas');
+            flameCanvas.width = 128; flameCanvas.height = 128;
+            const flameCtx = flameCanvas.getContext('2d');
+            const flameGradient = flameCtx.createLinearGradient(0, 124, 0, 6);
+            flameGradient.addColorStop(0, '#FF5A00');
+            flameGradient.addColorStop(0.48, '#FF9D00');
+            flameGradient.addColorStop(0.82, '#FFE66D');
+            flameGradient.addColorStop(1, '#FFFBE6');
+            flameCtx.beginPath();
+            flameCtx.moveTo(64, 5);
+            flameCtx.bezierCurveTo(77, 31, 108, 58, 96, 91);
+            flameCtx.bezierCurveTo(89, 113, 76, 124, 64, 124);
+            flameCtx.bezierCurveTo(45, 122, 30, 108, 27, 89);
+            flameCtx.bezierCurveTo(21, 62, 50, 34, 64, 5);
+            flameCtx.closePath();
+            flameCtx.fillStyle = flameGradient;
+            flameCtx.shadowColor = '#FF8A00';
+            flameCtx.shadowBlur = 14;
+            flameCtx.fill();
+
+            flameCtx.beginPath();
+            flameCtx.moveTo(64, 57);
+            flameCtx.bezierCurveTo(76, 74, 81, 88, 74, 103);
+            flameCtx.bezierCurveTo(69, 113, 58, 115, 51, 107);
+            flameCtx.bezierCurveTo(42, 97, 48, 81, 64, 57);
+            flameCtx.closePath();
+            flameCtx.fillStyle = '#FFF8C7';
+            flameCtx.shadowColor = '#FFF2A6';
+            flameCtx.shadowBlur = 8;
+            flameCtx.fill();
+            const flameTexture = new THREE.CanvasTexture(flameCanvas);
+
+            const glowCanvas = document.createElement('canvas');
+            glowCanvas.width = 128; glowCanvas.height = 128;
+            const glowCtx = glowCanvas.getContext('2d');
+            const glowGradient = glowCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
+            glowGradient.addColorStop(0, 'rgba(255, 190, 60, 0.55)');
+            glowGradient.addColorStop(0.35, 'rgba(255, 120, 10, 0.25)');
+            glowGradient.addColorStop(1, 'rgba(255, 70, 0, 0)');
+            glowCtx.fillStyle = glowGradient;
+            glowCtx.fillRect(0, 0, 128, 128);
+            const glowTexture = new THREE.CanvasTexture(glowCanvas);
+
+            const candleColors = [0xFF5D9E, 0x57C7E8, 0xFFD447];
+            cakeGroup.userData.flames = [];
+            [-9, 0, 9].forEach((x, i) => {
+                const candle = new THREE.Mesh(
+                    new THREE.CylinderGeometry(1.2, 1.2, 10, 16),
+                    new THREE.MeshBasicMaterial({ color: candleColors[i] })
+                );
+                candle.position.set(x, upperTopY + 5, 0);
+                cakeGroup.add(candle);
+
+                const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+                    map: glowTexture,
+                    transparent: true,
+                    opacity: 0.45,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                }));
+                glow.position.set(x, upperTopY + 11.5, 0);
+                glow.scale.set(8, 9, 1);
+                cakeGroup.add(glow);
+
+                const flame = new THREE.Sprite(new THREE.SpriteMaterial({
+                    map: flameTexture,
+                    transparent: true,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                }));
+                flame.position.set(x, upperTopY + 12, 0.5);
+                flame.scale.set(3.2, 6, 1);
+                cakeGroup.add(flame);
+                cakeGroup.userData.flames.push({ flame, glow, phase: i * 1.7 });
+            });
+            scene.add(cakeGroup);
+
+            cakeStandGroup = new THREE.Group();
+            const shadowCanvas = document.createElement('canvas');
+            shadowCanvas.width = 256; shadowCanvas.height = 128;
+            const shadowCtx = shadowCanvas.getContext('2d');
+            const shadowGradient = shadowCtx.createRadialGradient(128, 64, 8, 128, 64, 120);
+            shadowGradient.addColorStop(0, 'rgba(15, 5, 24, 0.72)');
+            shadowGradient.addColorStop(0.55, 'rgba(24, 8, 32, 0.42)');
+            shadowGradient.addColorStop(1, 'rgba(24, 8, 32, 0)');
+            shadowCtx.fillStyle = shadowGradient;
+            shadowCtx.fillRect(0, 0, 256, 128);
+            const shadowTexture = new THREE.CanvasTexture(shadowCanvas);
+            const shadow = new THREE.Mesh(
+                new THREE.PlaneGeometry(76, 17),
+                new THREE.MeshBasicMaterial({ map: shadowTexture, transparent: true, depthWrite: false })
+            );
+            shadow.position.set(0, -31.8, -9);
+            cakeStandGroup.add(shadow);
+
+            const standBase = new THREE.Mesh(
+                new THREE.CylinderGeometry(32, 32, 2.4, 72),
+                new THREE.MeshBasicMaterial({ color: 0x682F59 })
+            );
+            standBase.position.y = -30.4;
+            cakeStandGroup.add(standBase);
+
+            const standRimMaterial = new THREE.MeshBasicMaterial({ color: 0xFFD447 });
+            const standRim = new THREE.Mesh(new THREE.TorusGeometry(31.8, 0.48, 8, 72), standRimMaterial);
+            standRim.rotation.x = Math.PI / 2;
+            standRim.position.y = -29.25;
+            cakeStandGroup.add(standRim);
+
+            const bottomRim = new THREE.Mesh(new THREE.TorusGeometry(31.7, 0.32, 8, 72), standRimMaterial);
+            bottomRim.rotation.x = Math.PI / 2;
+            bottomRim.position.y = -31.55;
+            cakeStandGroup.add(bottomRim);
+
+            const glowRim = new THREE.Mesh(
+                new THREE.TorusGeometry(33, 0.52, 8, 72),
+                new THREE.MeshBasicMaterial({
+                    color: 0xFFB347,
+                    transparent: true,
+                    opacity: 0.72,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                })
+            );
+            glowRim.rotation.x = Math.PI / 2;
+            glowRim.position.y = -30.6;
+            cakeStandGroup.add(glowRim);
+            scene.add(cakeStandGroup);
+
+            giftGroup = new THREE.Group();
+            giftGroup.position.set(34, -19, 30);
+            const giftBodyMaterial = new THREE.MeshBasicMaterial({ color: 0xC84278 });
+            const giftLidMaterial = new THREE.MeshBasicMaterial({ color: 0xE66A9A });
+            const giftRibbonMaterial = new THREE.MeshBasicMaterial({ color: 0xFFD447 });
+            const giftInsideMaterial = new THREE.MeshBasicMaterial({ color: 0xFFE7B8 });
+
+            const giftBottom = new THREE.Mesh(new THREE.BoxGeometry(14, 1, 11), giftBodyMaterial);
+            giftBottom.position.y = -5;
+            giftGroup.add(giftBottom);
+
+            const giftFrontWall = new THREE.Mesh(new THREE.BoxGeometry(14, 10, 0.7), giftBodyMaterial);
+            giftFrontWall.position.set(0, 0, 5.15);
+            giftGroup.add(giftFrontWall);
+
+            const giftBackWall = new THREE.Mesh(new THREE.BoxGeometry(14, 10, 0.7), giftBodyMaterial);
+            giftBackWall.position.set(0, 0, -5.15);
+            giftGroup.add(giftBackWall);
+
+            [-6.65, 6.65].forEach(x => {
+                const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.7, 10, 9.6), giftBodyMaterial);
+                sideWall.position.set(x, 0, 0);
+                giftGroup.add(sideWall);
+            });
+
+            const giftInside = new THREE.Mesh(new THREE.BoxGeometry(12.8, 0.2, 9.8), giftInsideMaterial);
+            giftInside.position.y = -4.35;
+            giftGroup.add(giftInside);
+
+            const frontVerticalRibbon = new THREE.Mesh(new THREE.BoxGeometry(2, 10, 0.14), giftRibbonMaterial);
+            frontVerticalRibbon.position.set(0, 0, 5.57);
+            giftGroup.add(frontVerticalRibbon);
+
+            const frontHorizontalRibbon = new THREE.Mesh(new THREE.BoxGeometry(14, 1.8, 0.14), giftRibbonMaterial);
+            frontHorizontalRibbon.position.set(0, 0, 5.57);
+            giftGroup.add(frontHorizontalRibbon);
+
+            [-7.05, 7.05].forEach(x => {
+                const sideRibbon = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.8, 11), giftRibbonMaterial);
+                sideRibbon.position.set(x, 0, 0);
+                giftGroup.add(sideRibbon);
+            });
+
+            giftLidPivot = new THREE.Group();
+            giftLidPivot.position.set(0, 5.5, -5.5);
+            giftGroup.add(giftLidPivot);
+
+            const giftLid = new THREE.Mesh(new THREE.BoxGeometry(15, 2.4, 12), giftLidMaterial);
+            giftLid.position.set(0, 1.2, 5.5);
+            giftLidPivot.add(giftLid);
+
+            const lidRibbon = new THREE.Mesh(new THREE.BoxGeometry(2, 2.5, 12.2), giftRibbonMaterial);
+            lidRibbon.position.set(0, 1.2, 5.5);
+            giftLidPivot.add(lidRibbon);
+
+            const bowMaterial = new THREE.MeshBasicMaterial({ color: 0xFFE478 });
+            [-1.5, 1.5].forEach((x, i) => {
+                const bowLoop = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.45, 8, 20), bowMaterial);
+                bowLoop.position.set(x, 3.2, 5.5);
+                bowLoop.rotation.y = i === 0 ? -0.45 : 0.45;
+                giftLidPivot.add(bowLoop);
+            });
+            const bowCenter = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 10), bowMaterial);
+            bowCenter.position.set(0, 3, 5.5);
+            giftLidPivot.add(bowCenter);
+            scene.add(giftGroup);
+
+            const messageCanvas = document.createElement('canvas');
+            messageCanvas.width = 1024; messageCanvas.height = 512;
+            const messageCtx = messageCanvas.getContext('2d');
+            messageCtx.fillStyle = '#FFF8ED';
+            messageCtx.beginPath();
+            messageCtx.moveTo(60, 30);
+            messageCtx.lineTo(964, 30);
+            messageCtx.quadraticCurveTo(994, 30, 994, 60);
+            messageCtx.lineTo(994, 452);
+            messageCtx.quadraticCurveTo(994, 482, 964, 482);
+            messageCtx.lineTo(60, 482);
+            messageCtx.quadraticCurveTo(30, 482, 30, 452);
+            messageCtx.lineTo(30, 60);
+            messageCtx.quadraticCurveTo(30, 30, 60, 30);
+            messageCtx.closePath();
+            messageCtx.fill();
+            messageCtx.strokeStyle = '#FF5D9E';
+            messageCtx.lineWidth = 16;
+            messageCtx.stroke();
+            messageCtx.textAlign = 'center';
+            messageCtx.fillStyle = '#B4235A';
+            messageCtx.font = 'bold 58px "Segoe UI", sans-serif';
+            messageCtx.fillText('Chúc mừng sinh nhật chị Nga!', 512, 190);
+            messageCtx.font = '40px "Segoe UI", sans-serif';
+            messageCtx.fillText('Chúc chị một ngày sinh nhật thật rực rỡ', 512, 285);
+            messageCtx.fillText('tuổi mới xinh đẹp rạng rỡ, ăn ngon mặc đẹp', 512, 355);
+            messageCtx.fillText('và nhận được thật nhiều điều may mắn, thành công', 512, 425);
+
+            const messageTexture = new THREE.CanvasTexture(messageCanvas);
+            const messageMaterial = new THREE.MeshBasicMaterial({
+                map: messageTexture, transparent: true, side: THREE.DoubleSide
+            });
+            birthdayMessageMesh = new THREE.Mesh(new THREE.PlaneGeometry(34, 17), messageMaterial);
+            birthdayMessageMesh.position.set(34, -2, 35);
+            birthdayMessageMesh.visible = false;
+            birthdayMessageMesh.scale.set(0, 0, 0);
+            scene.add(birthdayMessageMesh);
+
+            giftFlash = new THREE.Sprite(new THREE.SpriteMaterial({
+                map: textures.gold,
+                color: 0xFFD447,
+                transparent: true,
+                opacity: 0,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            }));
+            giftFlash.position.set(34, -10, 38);
+            giftFlash.scale.set(0, 0, 1);
+            giftFlash.visible = false;
+            scene.add(giftFlash);
+
+            const confettiColors = [0xFF5D9E, 0xFFD447, 0x57C7E8, 0xA78BFA, 0xFFFFFF];
+            const confettiMaterials = confettiColors.map(color => new THREE.MeshBasicMaterial({
+                color, transparent: true, side: THREE.DoubleSide, depthWrite: false
+            }));
+            const confettiGeometry = new THREE.BoxGeometry(0.8, 1.3, 0.22);
+            for (let i = 0; i < 120; i++) {
+                const mesh = new THREE.Mesh(confettiGeometry, confettiMaterials[i % confettiMaterials.length]);
+                mesh.visible = false;
+                scene.add(mesh);
+                confettiPieces.push({ mesh });
+            }
+
+            const balloonColors = [0xFF5D9E, 0x57C7E8, 0xFFD447, 0xA78BFA, 0xFF8A65];
+            balloonColors.forEach((color, i) => {
+                const balloonGroup = new THREE.Group();
+                const balloonMaterial = new THREE.MeshBasicMaterial({ color });
+                const balloonBody = new THREE.Mesh(new THREE.SphereGeometry(1.8, 18, 14), balloonMaterial);
+                balloonBody.position.y = 2;
+                balloonBody.scale.set(0.88, 1.18, 0.72);
+                balloonGroup.add(balloonBody);
+
+                const balloonKnot = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.8, 10), balloonMaterial);
+                balloonKnot.rotation.x = Math.PI;
+                balloonKnot.position.y = -0.25;
+                balloonGroup.add(balloonKnot);
+
+                const stringGeometry = new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(0, -0.6, 0),
+                    new THREE.Vector3(0.35, -4.6, 0)
+                ]);
+                const balloonString = new THREE.Line(
+                    stringGeometry,
+                    new THREE.LineBasicMaterial({ color: 0xFFF4E8, transparent: true, opacity: 0.8 })
+                );
+                balloonGroup.add(balloonString);
+                balloonGroup.visible = false;
+                scene.add(balloonGroup);
+                birthdayBalloons.push({ group: balloonGroup, offset: (i - 2) * 3.2, phase: i * 1.4 });
+            });
+
+            const fireworkColors = [0xFFD447, 0xFF5D9E, 0x57C7E8];
+            fireworkColors.forEach(color => {
+                const particleCount = 76;
+                const positions = new Float32Array(particleCount * 3);
+                const velocities = new Float32Array(particleCount * 3);
+                for (let i = 0; i < particleCount; i++) {
+                    const azimuth = Math.random() * Math.PI * 2;
+                    const elevation = (Math.random() - 0.5) * Math.PI;
+                    const speed = 12 + Math.random() * 13;
+                    velocities[i * 3] = Math.cos(elevation) * Math.cos(azimuth) * speed;
+                    velocities[i * 3 + 1] = Math.sin(elevation) * speed;
+                    velocities[i * 3 + 2] = (Math.random() - 0.5) * 7;
+                }
+
+                const geometry = new THREE.BufferGeometry();
+                geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                const material = new THREE.PointsMaterial({
+                    color,
+                    map: textures.gold,
+                    size: 4,
+                    transparent: true,
+                    opacity: 0,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                const burst = new THREE.Points(geometry, material);
+                burst.visible = false;
+                burst.userData = {
+                    velocities,
+                    origin: new THREE.Vector3(),
+                    startTime: 0
+                };
+                scene.add(burst);
+                fireworkBursts.push(burst);
+            });
+
+            const loveCanvas = document.createElement('canvas');
+            loveCanvas.width = 1024; loveCanvas.height = 256;
+            const loveCtx = loveCanvas.getContext('2d');
+            loveCtx.font = 'bold 100px "Segoe UI", sans-serif';
+            loveCtx.fillStyle = '#FF69B4'; loveCtx.textAlign = 'center';
+            loveCtx.shadowColor = '#FF1493'; loveCtx.shadowBlur = 40;
+            loveCtx.fillText('HAPPY BIRTHDAY!', 512, 150);
+            const loveTexture = new THREE.CanvasTexture(loveCanvas);
+            const loveMaterial = new THREE.MeshBasicMaterial({
+                map: loveTexture, transparent: true, blending: THREE.AdditiveBlending
+            });
+            loveMesh = new THREE.Mesh(new THREE.PlaneGeometry(80, 18), loveMaterial);
+            loveMesh.position.set(0, 0, 20);
+            loveMesh.visible = false;
+            scene.add(loveMesh);
+
+        }
+
+        function startGiftCelebration(time) {
+            giftFlash.visible = true;
+            giftFlash.userData.startTime = time;
+            giftFlash.material.opacity = 0.95;
+            giftFlash.scale.set(5, 5, 1);
+
+            confettiPieces.forEach(piece => {
+                piece.startTime = time;
+                piece.startX = 34 + (Math.random() - 0.5) * 7;
+                piece.startY = -16 + Math.random() * 3;
+                piece.startZ = 34 + (Math.random() - 0.5) * 5;
+                piece.vx = (Math.random() - 0.5) * 18;
+                piece.vy = 9 + Math.random() * 12;
+                piece.vz = (Math.random() - 0.5) * 12;
+                piece.spinX = (Math.random() - 0.5) * 9;
+                piece.spinY = (Math.random() - 0.5) * 9;
+                piece.spinZ = (Math.random() - 0.5) * 9;
+                piece.rotationX = Math.random() * Math.PI;
+                piece.rotationY = Math.random() * Math.PI;
+                piece.rotationZ = Math.random() * Math.PI;
+                piece.mesh.scale.set(1, 1, 1);
+                piece.mesh.visible = true;
+            });
+
+            birthdayBalloons.forEach((balloon, i) => {
+                balloon.startTime = time;
+                balloon.startX = 34 + balloon.offset;
+                balloon.startY = -17;
+                balloon.startZ = 32 + (i % 2) * 3;
+                balloon.group.position.set(balloon.startX, balloon.startY, balloon.startZ);
+                balloon.group.visible = true;
+            });
+        }
+
+        function startBirthdayFireworks(time) {
+            const origins = [
+                new THREE.Vector3(-31, 17, 8),
+                new THREE.Vector3(31, 17, 8),
+                new THREE.Vector3(0, -22, 12)
+            ];
+
+            fireworkBursts.forEach((burst, i) => {
+                burst.userData.origin.copy(origins[i]);
+                burst.userData.startTime = time;
+                burst.visible = true;
+                burst.material.opacity = 1;
+
+                const positions = burst.geometry.attributes.position.array;
+                for (let p = 0; p < positions.length; p += 3) {
+                    positions[p] = origins[i].x;
+                    positions[p + 1] = origins[i].y;
+                    positions[p + 2] = origins[i].z;
+                }
+                burst.geometry.attributes.position.needsUpdate = true;
+            });
+        }
+
+        function updateCelebrationEffects(time) {
+            if (giftFlash.visible) {
+                const age = time - giftFlash.userData.startTime;
+                if (age >= 0.7) {
+                    giftFlash.visible = false;
+                } else if (age >= 0) {
+                    const progress = age / 0.7;
+                    const size = 5 + progress * 28;
+                    giftFlash.scale.set(size, size, 1);
+                    giftFlash.material.opacity = 0.95 * (1 - progress);
+                }
+            }
+
+            confettiPieces.forEach(piece => {
+                if (!piece.mesh.visible) return;
+                const age = time - piece.startTime;
+                if (age < 0) return;
+                if (age >= 2.6) {
+                    piece.mesh.visible = false;
+                    return;
+                }
+
+                piece.mesh.position.set(
+                    piece.startX + piece.vx * age,
+                    piece.startY + piece.vy * age - 5.5 * age * age,
+                    piece.startZ + piece.vz * age
+                );
+                piece.mesh.rotation.set(
+                    piece.rotationX + piece.spinX * age,
+                    piece.rotationY + piece.spinY * age,
+                    piece.rotationZ + piece.spinZ * age
+                );
+                const fade = age > 1.9 ? Math.max(0.02, (2.6 - age) / 0.7) : 1;
+                piece.mesh.scale.set(fade, fade, fade);
+            });
+
+            birthdayBalloons.forEach(balloon => {
+                if (!balloon.group.visible) return;
+                const age = time - balloon.startTime;
+                if (age < 0) return;
+                if (age >= 4.5) {
+                    balloon.group.visible = false;
+                    return;
+                }
+
+                balloon.group.position.set(
+                    balloon.startX + Math.sin(age * 1.8 + balloon.phase) * 1.5,
+                    balloon.startY + age * 7,
+                    balloon.startZ + Math.sin(age * 1.2 + balloon.phase) * 1.2
+                );
+                balloon.group.rotation.z = Math.sin(age * 1.6 + balloon.phase) * 0.12;
+            });
+
+            fireworkBursts.forEach(burst => {
+                if (!burst.visible) return;
+                const age = time - burst.userData.startTime;
+                if (age < 0) return;
+                if (age >= 1.8) {
+                    burst.visible = false;
+                    return;
+                }
+
+                const positions = burst.geometry.attributes.position.array;
+                const velocities = burst.userData.velocities;
+                const origin = burst.userData.origin;
+                for (let p = 0; p < positions.length; p += 3) {
+                    positions[p] = origin.x + velocities[p] * age;
+                    positions[p + 1] = origin.y + velocities[p + 1] * age - 3.5 * age * age;
+                    positions[p + 2] = origin.z + velocities[p + 2] * age;
+                }
+                burst.geometry.attributes.position.needsUpdate = true;
+                burst.material.opacity = 1 - age / 1.8;
+            });
+        }
+
+        function updateParticleGroup(group, targetState, speed, handRotY, time, isBlinking) {
+            const positions = group.geometry.attributes.position.array;
+            const isCakeState = targetState === 'CAKE' || targetState === 'GIFT';
+            const targetKey = isCakeState ? 'cake'
+                : targetState === 'HEART' ? 'heart' : 'explode';
+            const targets = group.geometry.userData[(targetState === 'PHOTO') ? 'explode' : targetKey];
+
+            for (let i = 0; i < positions.length; i++) {
+                positions[i] += (targets[i] - positions[i]) * speed;
+            }
+            group.geometry.attributes.position.needsUpdate = true;
+
+            // Vandiep
+            if (isCakeState) {
+                group.rotation.y += 0.003;
+                // Vandiep
+                if (isBlinking) {
+                    // Vandiep
+                    // Vandiep
+                    const scale = 1 + Math.sin(time * 5) * 0.04;
+                    group.scale.set(scale, scale, scale);
+                } else {
+                    group.scale.set(1, 1, 1);
+                }
+            } else if (targetState === 'HEART') {
+                group.rotation.y += (0 - group.rotation.y) * 0.1;
+                const beatScale = 1 + Math.abs(Math.sin(time * 3)) * 0.15;
+                group.scale.set(beatScale, beatScale, beatScale);
+            } else {
+                group.scale.set(1, 1, 1);
+                group.rotation.y += (handRotY - group.rotation.y) * 0.05;
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = Date.now() * 0.001;
+            const speed = 0.06;
+
+            if (state === 'GIFT' && previousState !== 'GIFT') {
+                startGiftCelebration(time);
+            }
+            if (state === 'HEART' && previousState !== 'HEART') {
+                nextFireworkVolley = time;
+            }
+            if (state === 'HEART' && time >= nextFireworkVolley) {
+                startBirthdayFireworks(time);
+                nextFireworkVolley = time + 2.35;
+            }
+            previousState = state;
+            updateCelebrationEffects(time);
+
+            // Use the middle half of the camera frame for one complete photo orbit.
+            const swipeProgress = THREE.MathUtils.clamp(
+                (handX - PHOTO_SWIPE_MIN_X) / (PHOTO_SWIPE_MAX_X - PHOTO_SWIPE_MIN_X),
+                0,
+                1
+            );
+            const handRotY = (swipeProgress - 0.5) * Math.PI * 2;
+
+            // Vandiep
+            updateParticleGroup(groupGold, state, speed, handRotY, time, false);
+            updateParticleGroup(groupRed, state, speed, handRotY, time, true); // Vandiep
+            updateParticleGroup(groupGift, state, speed, handRotY, time, false);
+
+            const cakeParticlesVisible = state === 'CAKE' || state === 'GIFT';
+            cakeExtraGroups.forEach((group, index) => {
+                group.visible = cakeParticlesVisible;
+                if (cakeParticlesVisible) {
+                    group.rotation.y += 0.003;
+                    const scale = index === 1 ? 1 + Math.sin(time * 5) * 0.04 : 1;
+                    group.scale.set(scale, scale, scale);
+                }
+            });
+
+            const showGift = state === 'CAKE' || state === 'GIFT';
+            giftGroup.visible = showGift;
+            cakeStandGroup.visible = showGift;
+            birthdayMessageMesh.visible = state === 'GIFT';
+            giftLidPivot.rotation.x += ((state === 'GIFT' ? -0.82 : 0) - giftLidPivot.rotation.x) * 0.14;
+            birthdayMessageMesh.position.y += ((state === 'GIFT' ? 8 : -2) - birthdayMessageMesh.position.y) * 0.12;
+            birthdayMessageMesh.scale.lerp(
+                state === 'GIFT' ? new THREE.Vector3(1, 1, 1) : new THREE.Vector3(0, 0, 0),
+                0.14
+            );
+
+            // Vandiep
+            photoMeshes.forEach((mesh, i) => {
+                if (!mesh.material.map && photoTextures[i]) {
+                    mesh.material.map = photoTextures[i]; mesh.material.needsUpdate = true;
+                }
+            });
+
+            if (state === 'CAKE' || state === 'GIFT') {
+                titleMesh.visible = true; cakeGroup.visible = true; loveMesh.visible = false;
+                titleMesh.scale.lerp(new THREE.Vector3(1, 1, 1), 0.1);
+                cakeGroup.userData.flames.forEach(({ flame, glow, phase }) => {
+                    const flicker = 1 + Math.sin(time * 17 + phase) * 0.07
+                        + Math.sin(time * 29 + phase) * 0.035;
+                    const flameHeight = 1 + Math.sin(time * 23 + phase) * 0.08;
+                    flame.scale.set(3.2 * flicker, 6 * flameHeight, 1);
+                    flame.material.rotation = Math.sin(time * 13 + phase) * 0.08;
+                    glow.scale.set(8 + flicker, 9 + flameHeight, 1);
+                    glow.material.opacity = 0.38 + Math.sin(time * 11 + phase) * 0.08;
+                });
+                photoMeshes.forEach(m => { m.scale.lerp(new THREE.Vector3(0, 0, 0), 0.1); m.visible = false; });
+
+            } else if (state === 'HEART') {
+                titleMesh.visible = false; cakeGroup.visible = false; loveMesh.visible = true;
+                photoMeshes.forEach(m => { m.visible = false; });
+                const loveScale = 1 + Math.abs(Math.sin(time * 3)) * 0.1;
+                loveMesh.scale.set(loveScale, loveScale, 1);
+
+            } else if (state === 'EXPLODE') {
+                titleMesh.visible = false; cakeGroup.visible = false; loveMesh.visible = false;
+
+                const baseAngle = groupGold.rotation.y;
+                const angleStep = (Math.PI * 2) / 5;
+                let bestIdx = 0; let maxZ = -999;
+
+                photoMeshes.forEach((mesh, i) => {
+                    mesh.visible = true;
+                    const angle = baseAngle + i * angleStep;
+                    const x = Math.sin(angle) * CONFIG.photoOrbitRadius;
+                    const z = Math.cos(angle) * CONFIG.photoOrbitRadius;
+                    const y = Math.sin(time + i) * 3;
+
+                    mesh.position.lerp(new THREE.Vector3(x, y, z), 0.1);
+                    mesh.lookAt(camera.position);
+
+                    if (z > maxZ) { maxZ = z; bestIdx = i; }
+
+                    if (z > 5) {
+                        const distScale = 1.0 + (z / CONFIG.photoOrbitRadius) * 0.8;
+                        mesh.scale.lerp(new THREE.Vector3(distScale, distScale, distScale), 0.1);
+                    } else {
+                        mesh.scale.lerp(new THREE.Vector3(0.6, 0.6, 0.6), 0.1);
+                    }
+                });
+                selectedIndex = bestIdx;
+
+            } else if (state === 'PHOTO') {
+                cakeGroup.visible = false;
+                loveMesh.visible = false;
+                photoMeshes.forEach((mesh, i) => {
+                    if (i === selectedIndex) {
+                        mesh.position.lerp(new THREE.Vector3(0, 0, 60), 0.1);
+                        mesh.scale.lerp(new THREE.Vector3(5, 5, 5), 0.1);
+                        mesh.lookAt(camera.position);
+                        mesh.rotation.z = 0;
+                    } else {
+                        mesh.scale.lerp(new THREE.Vector3(0, 0, 0), 0.1);
+                    }
+                });
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // ==========================================
+        // 4. Vandiep
+        // ==========================================
+        function startSystem() {
+            document.getElementById('btnStart').style.display = 'none';
+            bgMusic.play().catch(e => console.log(e));
+            init3D();
+
+            const video = document.getElementsByClassName('input_video')[0];
+            const canvas = document.getElementById('camera-preview');
+            const ctx = canvas.getContext('2d');
+            const statusDiv = document.getElementById('status');
+
+            let frameCnt = 0;
+            const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+            hands.setOptions({ maxNumHands: 2, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+
+            hands.onResults(results => {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+
+                if (results.multiHandLandmarks.length === 2) {
+                    const h1 = results.multiHandLandmarks[0];
+                    const h2 = results.multiHandLandmarks[1];
+                    const indexTipDistance = Math.hypot(h1[8].x - h2[8].x, h1[8].y - h2[8].y);
+                    const thumbTipDistance = Math.hypot(h1[4].x - h2[4].x, h1[4].y - h2[4].y);
+                    if (indexTipDistance < 0.15 && thumbTipDistance < 0.15) {
+                        state = 'HEART';
+                        statusDiv.innerText = '🫶 HAPPY BIRTHDAY!';
+                        statusDiv.style.color = '#FF69B4';
+                        return;
+                    }
+                }
+
+                if (results.multiHandLandmarks.length > 0) {
+                    const lm = results.multiHandLandmarks[0];
+                    handX = lm[9].x;
+
+                    const tips = [8, 12, 16, 20];
+                    const wrist = lm[0];
+                    let openDist = 0;
+                    tips.forEach(i => openDist += Math.hypot(lm[i].x - wrist.x, lm[i].y - wrist.y));
+                    const avgDist = openDist / 4;
+                    const pinchDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+
+                    const wristDistance = index => Math.hypot(lm[index].x - wrist.x, lm[index].y - wrist.y);
+                    const fingerExtended = (tip, pip) => wristDistance(tip) > wristDistance(pip) + 0.035;
+                    const peaceSign = fingerExtended(8, 6) && fingerExtended(12, 10)
+                        && !fingerExtended(16, 14) && !fingerExtended(20, 18);
+
+                    if (peaceSign) {
+                        state = 'GIFT';
+                        statusDiv.innerText = '🎁 Mở quà xem lời chúc';
+                        statusDiv.style.color = '#FFD447';
+                        return;
+                    }
+
+                    if (avgDist < 0.25) {
+                        state = 'CAKE';
+                        statusDiv.innerText = "✊ Bánh Kem"; statusDiv.style.color = "#FFD700";
+                    } else if (pinchDist < 0.05) {
+                        state = 'PHOTO';
+                        statusDiv.innerText = "👌 Xem Ảnh"; statusDiv.style.color = "#00FFFF";
+                    } else {
+                        state = 'EXPLODE';
+                        statusDiv.innerText = "🖐 Bung Quà & Ảnh"; statusDiv.style.color = "#FFA500";
+                    }
+                } else {
+                    state = 'CAKE';
+                    statusDiv.innerText = "🎂 HAPPY BIRTHDAY 🎂"; statusDiv.style.color = "#FFF";
+                }
+            });
+
+            const cameraUtils = new Camera(video, {
+                onFrame: async () => {
+                    frameCnt++; if (frameCnt % 3 !== 0) return;
+                    await hands.send({ image: video });
+                }, width: 320, height: 240
+            });
+            cameraUtils.start();
+        }
+
+        window.addEventListener('resize', () => {
+            if (camera) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }
+        });
+        function logError(e) { document.getElementById('error-log').style.display = 'block'; document.getElementById('error-log').innerText += e + "\n"; }
+    </script>
+</body>
+
+</html>
